@@ -1,0 +1,52 @@
+name: Watch OVH VPS stock
+
+on:
+  schedule:
+    # Every 10 minutes. GitHub may delay scheduled runs by a few minutes.
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_push:
+        description: "Send a test notification to your phone"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ovh-vps-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+
+      # Remember what was already available, so you only get a push
+      # when something NEW shows up (not every 10 minutes).
+      - name: Restore last state
+        uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: ovh-state-${{ github.run_id }}
+          restore-keys: ovh-state-
+
+      - name: Check availability
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          OVH_SUBSIDIARY: ${{ vars.OVH_SUBSIDIARY }}
+          PLANS: ${{ vars.PLANS }}
+          DATACENTERS: ${{ vars.DATACENTERS }}
+          INCLUDE_LOCAL_ZONES: ${{ vars.INCLUDE_LOCAL_ZONES }}
+          TEST_PUSH: ${{ inputs.test_push && '1' || '' }}
+        run: python3 watch.py
+
+      - name: Save state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state.json
+          key: ovh-state-${{ github.run_id }}
